@@ -13,10 +13,23 @@ async def template():
         yield name
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    if call.when == "call":
+        item.engine_failed = outcome.get_result().failed
+
+
 @pytest.fixture
-async def db(template):
+async def db(template, request):
     async with database(template) as name:
         yield name
+        if getattr(request.node, "engine_failed", False):
+            async with connect(name) as observer:
+                for row in await observer.fetch(
+                    "SELECT * FROM job_events ORDER BY id DESC LIMIT 40"
+                ):
+                    print(dict(row))
 
 
 @pytest.fixture

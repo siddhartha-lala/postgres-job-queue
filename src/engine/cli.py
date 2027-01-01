@@ -101,6 +101,8 @@ async def execute(args):
             args.slots,
             args.drain,
         )
+        if hasattr(module, "configure_worker"):
+            module.configure_worker(worker)
         return await worker.run(os.environ["ENGINE_DATABASE_URL"])
     conn = await asyncpg.connect(os.environ["ENGINE_DATABASE_URL"])
     try:

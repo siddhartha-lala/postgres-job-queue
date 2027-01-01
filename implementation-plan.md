@@ -1,8 +1,8 @@
 # PostgreSQL workflow engine implementation plan
 
-**Final plan · Core CLI verified on Windows and in Compose**
+**Final plan · Core CLI and workflows verified · measurements in progress**
 
-The [design document](./postgres_workflow_engine_plan.md) explains the reliability guarantees, failure scenarios and benchmark fixtures. This plan defines the build order and acceptance tests. Where the documents differ, use this plan for file locations, release scope and runtime settings. The SQL and commands below are proposed specifications. No implementation or test results are implied.
+The [design document](./postgres_workflow_engine_plan.md) explains the reliability guarantees, failure scenarios and benchmark fixtures. This plan defines the build order and acceptance tests. Where the documents differ, use this plan for file locations, release scope and runtime settings. See the [README](README.md) for runnable commands and the [report](docs/report.md) for measured results.
 
 ## Goal
 
@@ -88,7 +88,7 @@ Event types: `enqueued, claimed, completed, attempt_failed, lease_expired, retry
 
 ### Key statements
 
-These have not been run against a database yet; the phase 1 and 2 tests prove them.
+The statements below outline the transitions exercised by the integration tests.
 
 Enqueue is one statement, so job and event stay atomic even with no open transaction:
 
@@ -271,10 +271,10 @@ Verify:
 
 Covers: R13, R14, R15, R18
 
-- [ ] `003_workflows.sql`; clean-install and upgrade-from-002 tests
-- [ ] `workflows.py`: validation (topological sort), atomic insert, rerun (lock the family root; source must be finished; `replay_of` is part of the fingerprint)
-- [ ] `transitions.py` and reaper: lock the workflow row before the job; unblock in a separate statement; cancel descendants recursively; load parent results
-- [ ] `retention.py`: workflow families; CLI workflow commands
+- [x] `003_workflows.sql`; clean-install and upgrade-from-002 tests
+- [x] `workflows.py`: validation (topological sort), atomic insert, rerun (lock the family root; source must be finished; `replay_of` is part of the fingerprint)
+- [x] `transitions.py` and reaper: lock the workflow row before the job; unblock in a separate statement; cancel descendants recursively; load parent results
+- [x] `retention.py`: workflow families; CLI workflow commands
 
 Verify with `docker compose run --rm test uv run pytest tests/integration/test_workflows.py`
 - Hold one parent's completion just before commit. Start the other, wait until it is blocked or done, then release. The child queues once.
@@ -285,7 +285,7 @@ Verify with `docker compose run --rm test uv run pytest tests/integration/test_w
 
 Covers: R16
 
-- [ ] `apps/demo/faults.py`, `scripts/order_demo.sh`: the five steps in design §1. Use the `before_completion` hook to pause the handler before opening its completion transaction and suspend renewals for that attempt without retaining any locks. After the replacement commits, release the handler first so its stale completion is rejected. Record a `simulated_fault` event
+- [x] `apps/demo/faults.py`, `scripts/order_demo.sh`: the five steps in design §1. Use the `before_completion` hook to pause the handler before opening its completion transaction and suspend renewals for that attempt without retaining any locks. After the replacement commits, release the handler first so its stale completion is rejected. Record a `simulated_fault` event
 - [ ] Presets: transient failure, permanent failure, duplicate submission
 - [ ] `bench/`: the 30 queue runs and the heartbeat experiment from design §8. The experiment takes about 40 minutes, and its task needs a deadline over 10 minutes
 - [ ] `docs/report.md`: results, query plans, the simultaneous-parent note

@@ -31,6 +31,7 @@ async def process(db, lease=1, heartbeat=0.2, reaper=0.1):
         str(reaper),
         env={
             **os.environ,
+            "PYTHONPATH": os.getcwd(),
             "ENGINE_DATABASE_URL": url,
             "ENGINE_APP": "tests.chaos.tasks",
         },

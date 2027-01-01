@@ -1,0 +1,22 @@
+Validate -> [PDF, Tax] -> Invoice 0c251147-33a8-47b4-be65-704a96cbb14d
+Validate enqueued 0 None {}
+PDF enqueued 0 None {}
+Tax enqueued 0 None {}
+Invoice enqueued 0 None {}
+Validate claimed 1 3a423471-8027-43a1-82ac-971c602eeeba {"lease_expires_at": "2027-01-01T12:48:42.535039+00:00"}
+Validate completed 1 3a423471-8027-43a1-82ac-971c602eeeba {}
+PDF unblocked 0 None {}
+Tax unblocked 0 None {}
+PDF claimed 1 3a423471-8027-43a1-82ac-971c602eeeba {"lease_expires_at": "2027-01-01T12:48:42.548783+00:00"}
+Tax claimed 1 63561e53-0722-484f-bcd7-63e262fd9d2e {"lease_expires_at": "2027-01-01T12:48:42.555118+00:00"}
+Tax completed 1 63561e53-0722-484f-bcd7-63e262fd9d2e {}
+PDF simulated_fault 1 3a423471-8027-43a1-82ac-971c602eeeba {"action": "pause handler and renewals"}
+PDF lease_expired 1 3a423471-8027-43a1-82ac-971c602eeeba {"error": "LeaseExpired"}
+PDF retry_scheduled 1 3a423471-8027-43a1-82ac-971c602eeeba {"delay": 0.6560255820649716}
+PDF claimed 2 63561e53-0722-484f-bcd7-63e262fd9d2e {"lease_expires_at": "2027-01-01T12:48:52.125065+00:00"}
+PDF completed 2 63561e53-0722-484f-bcd7-63e262fd9d2e {}
+Invoice unblocked 0 None {}
+Invoice claimed 1 63561e53-0722-484f-bcd7-63e262fd9d2e {"lease_expires_at": "2027-01-01T12:48:52.438005+00:00"}
+Invoice completed 1 63561e53-0722-484f-bcd7-63e262fd9d2e {}
+PDF rejected 1 3a423471-8027-43a1-82ac-971c602eeeba {"reason": "status", "operation": "complete"}
+Verified two PDF claims, one accepted PDF completion and one receipt

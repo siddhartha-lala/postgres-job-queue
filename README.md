@@ -11,6 +11,7 @@ docker compose up --build -d
 $id = docker compose run --rm -T cli engine submit echo 42
 docker compose run --rm -T cli engine show $id
 docker compose run --rm -T test
+docker compose run --rm -T cli bash scripts/order_demo.sh
 .\scripts\recovery.ps1
 docker compose down
 ```
@@ -51,3 +52,27 @@ The permanent example always fails. Replaying the same dead job returns its sing
 Only one result can commit per job. Handlers may run multiple times or lose their lease before completing. Use async handlers and keep the event loop responsive. Return `Result(value, effect=callback)` for a short database-only effect on the completion connection. The callback must never commit, open a separate transaction or call a remote system. Its two-second deadline is cooperative. Keep logs private because exception tracebacks can contain sensitive data.
 
 The fake provider deduplicates by business operation ID in an independent transaction. Killing a worker after that commit can produce two calls and one receipt. An actual provider must retain keys throughout the possible retry and replay window. Without that guarantee, use the defaults of one attempt and replay disabled, then manually reconcile uncertain outcomes. Demo receipts are independent of job cleanup.
+
+## Static workflows
+
+The [order demo](docs/order-demo.txt) intentionally suspends one PDF attempt before completion, with no transaction open. Another worker recovers the expired job. After the replacement commits, the demo releases the first attempt and checks that the database rejected its late result.
+
+Try the [three-node graph](scripts/graph.json) with the CLI. Each edge names a parent followed by its child. Choose fresh keys to start new runs.
+
+```powershell
+$run = docker compose run --rm -T cli engine workflow submit scripts/graph.json --key example-1
+docker compose run --rm -T cli engine workflow follow $run
+docker compose run --rm -T cli engine workflow show $run
+docker compose run --rm -T cli engine workflow rerun $run --key example-2
+```
+
+Use `await queue.submit_workflow(conn, nodes=nodes, edges=edges, idempotency_key=key)` in an application. Graphs can have up to 50 tasks and 200 edges. A task reads direct parent outputs from `ctx.parent_results`, keyed by node name. Retries use the task policy. A terminal failure cancels blocked descendants while independent branches can finish. An intentional rerun copies the original graph, requires all tasks to be replay-safe and uses a fresh submission key. Reuse that key when retrying the rerun request.
+
+## Verification
+
+- Run `docker compose run --rm -T test pytest -q` after rebuilding. Linux signal tests run in Docker. The explicit timing run and experiment commands are in the [report](docs/report.md).
+- Run `uv build --wheel` and install the wheel in a clean environment with asyncpg. Run `python scripts/wheel_smoke.py` from that environment with ENGINE_TEST_URL set. The library migrations leave demo tables out.
+- Only the demo app uses the optional worker configuration hook to simulate a pause. Use a separate database and registry for your own jobs. Host commands assume the working directory contains compose.yaml.
+- This is a teaching project. Workers should be supervised. An unhandled database failure can exit a worker, and a spare or restarted worker must be running to recover the lease. Review contention, retention and the external provider's deduplication policy before adopting it.
+
+The terminal also includes three standalone presets. Run `docker compose run --rm -T cli bash scripts/presets.sh duplicate` or replace `duplicate` with `transient` or `permanent`.

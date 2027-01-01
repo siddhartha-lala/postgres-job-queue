@@ -1,0 +1,29 @@
+{
+  "nodes": [
+    {
+      "name": "a",
+      "task": "echo",
+      "payload": "a"
+    },
+    {
+      "name": "b",
+      "task": "echo",
+      "payload": "b"
+    },
+    {
+      "name": "c",
+      "task": "echo",
+      "payload": "c"
+    }
+  ],
+  "edges": [
+    [
+      "a",
+      "c"
+    ],
+    [
+      "b",
+      "c"
+    ]
+  ]
+}
