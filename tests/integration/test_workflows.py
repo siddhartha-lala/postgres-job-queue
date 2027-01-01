@@ -116,3 +116,132 @@ async def test_failure(conn, queue):
     assert (
         await conn.fetchval("SELECT count(*) FROM jobs WHERE status='cancelled'") == 2
     )
+
+
+LEVELS = ["read_committed", "repeatable_read", "serializable"]
+
+
+@pytest.mark.parametrize("level", LEVELS)
+async def test_workflow_business_rollback(conn, queue, level):
+    await conn.execute("CREATE TABLE orders(id int)")
+    with pytest.raises(RuntimeError, match="rollback"):
+        async with conn.transaction(isolation=level):
+            await conn.execute("INSERT INTO orders VALUES(1)")
+            await queue.submit_workflow(
+                conn, nodes=nodes, edges=edges, idempotency_key="rb"
+            )
+            raise RuntimeError("rollback")
+    for table in ("orders", "workflows", "jobs", "job_dependencies", "job_events"):
+        assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 0
+
+
+@pytest.mark.parametrize("level", LEVELS)
+async def test_workflow_duplicate(db, conn, queue, level):
+    await conn.execute("CREATE TABLE markers(id int)")
+    async with connect(db) as a, connect(db) as b:
+
+        async def business():
+            async with b.transaction(isolation=level):
+                await b.fetchval("SELECT count(*) FROM workflows")
+                await b.execute("INSERT INTO markers VALUES(1)")
+                return await queue.submit_workflow(
+                    b, nodes=nodes, edges=edges, idempotency_key="dup"
+                )
+
+        async with a.transaction(isolation=level):
+            winner = await queue.submit_workflow(
+                a, nodes=nodes, edges=edges, idempotency_key="dup"
+            )
+            pending = asyncio.create_task(business())
+            await wait_until_blocked(conn, b, a)
+        if level == "read_committed":
+            assert await pending == winner
+        else:
+            with pytest.raises(asyncpg.SerializationError) as err:
+                await pending
+            assert err.value.sqlstate == "40001"
+            assert not await conn.fetchval("SELECT count(*) FROM markers")
+            assert await business() == winner
+    for table in ("markers", "workflows"):
+        assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 1
+
+
+@pytest.mark.parametrize("level", LEVELS)
+async def test_workflow_duplicate_committed_after_snapshot(db, conn, queue, level):
+    await conn.execute("CREATE TABLE markers(id int)")
+    async with connect(db) as a, connect(db) as b:
+        async with b.transaction(isolation=level):
+            await b.fetchval("SELECT count(*) FROM workflows")
+            await b.execute("INSERT INTO markers VALUES(1)")
+            async with a.transaction(isolation=level):
+                winner = await queue.submit_workflow(
+                    a, nodes=nodes, edges=edges, idempotency_key="dup-after"
+                )
+            if level == "read_committed":
+                assert (
+                    await queue.submit_workflow(
+                        b, nodes=nodes, edges=edges, idempotency_key="dup-after"
+                    )
+                    == winner
+                )
+            else:
+                with pytest.raises(asyncpg.SerializationError) as err:
+                    await queue.submit_workflow(
+                        b, nodes=nodes, edges=edges, idempotency_key="dup-after"
+                    )
+                assert err.value.sqlstate == "40001"
+        if level != "read_committed":
+            assert not await conn.fetchval("SELECT count(*) FROM markers")
+            async with b.transaction(isolation=level):
+                await b.execute("INSERT INTO markers VALUES(1)")
+                assert (
+                    await queue.submit_workflow(
+                        b, nodes=nodes, edges=edges, idempotency_key="dup-after"
+                    )
+                    == winner
+                )
+    for table in ("markers", "workflows"):
+        assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 1
+
+
+async def test_workflow_dedup_concurrent_retention(db, conn, queue):
+    """Simulate a conflicting workflow disappearing between ON CONFLICT and SELECT."""
+    # Seed a workflow with the target key.
+    old_id = await queue.submit_workflow(
+        conn, nodes=nodes, edges=edges, idempotency_key="vanish"
+    )
+
+    class VanishingConn:
+        def __init__(self, real):
+            self._real = real
+            self._deleted = False
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+        async def fetchrow(self, query, *args, **kwargs):
+            if (
+                not self._deleted
+                and "FROM workflows WHERE scope=$1 AND key=$2" in query
+            ):
+                self._deleted = True
+                # Simulate retention committing removal in another session before SELECT.
+                async with connect(db) as reaper:
+                    await reaper.execute(
+                        "DELETE FROM job_events WHERE job_id IN (SELECT id FROM jobs WHERE workflow_id=$1)",
+                        old_id,
+                    )
+                    await reaper.execute(
+                        "DELETE FROM job_dependencies WHERE workflow_id=$1", old_id
+                    )
+                    await reaper.execute("DELETE FROM jobs WHERE workflow_id=$1", old_id)
+                    await reaper.execute("DELETE FROM workflows WHERE id=$1", old_id)
+            return await self._real.fetchrow(query, *args, **kwargs)
+
+    async with connect(db) as caller:
+        new_id = await queue.submit_workflow(
+            VanishingConn(caller), nodes=nodes, edges=edges, idempotency_key="vanish"
+        )
+    assert new_id != old_id
+    assert await conn.fetchval("SELECT count(*) FROM workflows") == 1
+    assert await conn.fetchval("SELECT count(*) FROM jobs") == 3

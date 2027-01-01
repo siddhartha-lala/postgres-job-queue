@@ -1,7 +1,8 @@
 import json
+from contextlib import nullcontext
 from graphlib import TopologicalSorter
 
-from .sdk import Conflict, encode, fingerprint
+from .sdk import Conflict, _check_missing_conflict, encode, fingerprint
 
 
 def validate(queue, nodes, edges, rerun):
@@ -32,8 +33,10 @@ async def submit(queue, conn, nodes, edges, key, source):
 
     if not key:
         raise ValueError("Submission key required")
-    async with conn.transaction(
-        isolation=None if conn.is_in_transaction() else "read_committed"
+    async with (
+        nullcontext()
+        if conn.is_in_transaction()
+        else conn.transaction(isolation="read_committed")
     ):
         if source:
             root = await conn.fetchval(
@@ -71,26 +74,34 @@ async def submit(queue, conn, nodes, edges, key, source):
         parents = validate(queue, nodes, edges, source)
         graph = {"nodes": nodes, "edges": edges}
         digest = fingerprint({"graph": graph, "source": str(source)})
-        workflow = await conn.fetchval(
-            """
-            INSERT INTO workflows(scope,key,fingerprint,specification,replay_of_workflow_id)
-            VALUES($1,$2,$3,$4,$5) ON CONFLICT(scope,key) DO NOTHING RETURNING id
-        """,
-            queue.name,
-            key,
-            digest,
-            encode(graph, limited=False),
-            source,
-        )
-        if not workflow:
+        workflow = None
+        for _ in range(3):
+            workflow = await conn.fetchval(
+                """
+                INSERT INTO workflows(scope,key,fingerprint,specification,replay_of_workflow_id)
+                VALUES($1,$2,$3,$4,$5) ON CONFLICT(scope,key) DO NOTHING RETURNING id
+            """,
+                queue.name,
+                key,
+                digest,
+                encode(graph, limited=False),
+                source,
+            )
+            if workflow:
+                break
+            # A new statement sees a concurrent winner at Read Committed.
             existing = await conn.fetchrow(
                 "SELECT id,fingerprint FROM workflows WHERE scope=$1 AND key=$2",
                 queue.name,
                 key,
             )
-            if not existing or existing["fingerprint"] != digest:
-                raise Conflict("Workflow key already used")
-            return existing["id"]
+            if existing:
+                if existing["fingerprint"] != digest:
+                    raise Conflict("Workflow key already used")
+                return existing["id"]
+            await _check_missing_conflict(conn)
+        if not workflow:
+            raise RuntimeError("Workflow submission repeatedly removed during lookup")
         ids = {}
         for node in nodes:
             name = node["name"]

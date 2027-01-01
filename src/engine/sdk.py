@@ -2,7 +2,15 @@ import hashlib
 import json
 from datetime import timedelta
 
+import asyncpg
+
 OMITTED = object()
+
+
+async def _check_missing_conflict(conn):
+    isolation = await conn.fetchval("SELECT current_setting('transaction_isolation')")
+    if isolation in ("repeatable read", "serializable"):
+        raise asyncpg.SerializationError("Concurrent submission conflict")
 
 
 class Conflict(ValueError):
@@ -104,6 +112,7 @@ class Queue:
                 if row["fingerprint"] != digest:
                     raise Conflict("Submission key already used")
                 return row["id"]
+            await _check_missing_conflict(conn)
         raise RuntimeError("Submission repeatedly removed during lookup")
 
     async def submit_workflow(

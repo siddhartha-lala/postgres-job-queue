@@ -70,6 +70,30 @@ async def test_duplicate(db, conn, queue, level):
         assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 1
 
 
+@pytest.mark.parametrize("level", LEVELS)
+async def test_duplicate_committed_after_snapshot(db, conn, queue, level):
+    await conn.execute("CREATE TABLE markers(id int)")
+    async with connect(db) as a, connect(db) as b:
+        async with b.transaction(isolation=level):
+            await b.fetchval("SELECT count(*) FROM jobs")
+            await b.execute("INSERT INTO markers VALUES(1)")
+            async with a.transaction(isolation=level):
+                winner = await queue.enqueue(a, **REQUEST)
+            if level == "read_committed":
+                assert await queue.enqueue(b, **REQUEST) == winner
+            else:
+                with pytest.raises(asyncpg.SerializationError) as err:
+                    await queue.enqueue(b, **REQUEST)
+                assert err.value.sqlstate == "40001"
+        if level != "read_committed":
+            assert not await conn.fetchval("SELECT count(*) FROM markers")
+            async with b.transaction(isolation=level):
+                await b.execute("INSERT INTO markers VALUES(1)")
+                assert await queue.enqueue(b, **REQUEST) == winner
+    for table in ("markers", "jobs", "job_events"):
+        assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 1
+
+
 async def test_fingerprint_and_codec(conn, queue):
     await conn.set_type_codec(
         "jsonb", schema="pg_catalog", encoder=json.dumps, decoder=json.loads
