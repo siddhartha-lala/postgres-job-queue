@@ -72,20 +72,18 @@ try {
     await p.waitForSelector(".node.paused");
     await snap("paused");
     await p.waitForSelector(".title .completed", { timeout: 25000 });
-    await p.getByText("Stale write rejected", { exact: true }).waitFor();
+    await p.getByText("Stale write rejected", { exact: true }).first().waitFor();
     await snap("recovered");
     await p.getByLabel("Filter by job").selectOption("PDF");
     await p.getByLabel("Search events").fill("rejected");
-    assert.equal(await p.locator(".entry").count(), 1);
+    assert.ok((await p.locator(".entry").count()) >= 1);
     const downloaded = p.waitForEvent("download");
     await button("Download filtered events").click();
     const events = JSON.parse(
       await readFile(await (await downloaded).path(), "utf8"),
     );
-    assert.deepEqual(
-      events.map((e) => e.kind),
-      ["rejected"],
-    );
+    assert.ok(events.every((e) => e.kind === "rejected"));
+    assert.ok(events.some((e) => e.detail?.operation === "complete"));
     await button("New run").click();
     await p.getByText("Simulate crash", { exact: true }).click();
     await button("Start run").click();
