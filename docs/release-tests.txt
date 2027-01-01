@@ -9,3 +9,14 @@ docker compose run --rm -T test pytest -q
 34 passed, 1 skipped in 34.40s
 
 The timing experiment runs separately. See reclaim.csv for all ten trials.
+
+Relay dashboard, Linux containers, Python 3.14 and PostgreSQL 16.16
+uv run --locked --extra web pytest -q
+....s....................................                                [100%]
+40 passed, 1 skipped in 25.27s
+
+React inspector, Chrome with Playwright and axe
+npm run check
+Accessibility checks []
+Recovery, simulated crash, history and receipt checks passed
+Event filter, JSON export, retry and cancellation checks passed

@@ -1,0 +1,51 @@
+name: relay-inspector
+x-service: &service
+  image: relay-dashboard:local
+  pull_policy: never
+  restart: unless-stopped
+  environment:
+    ENGINE_DATABASE_URL: postgresql://postgres:demo@db/inspector
+    ENGINE_APP: apps.api.tasks
+    RELAY_READ_ONLY: ${RELAY_READ_ONLY:-0}
+services:
+  db:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: inspector
+    restart: unless-stopped
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "inspector"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  web:
+    <<: *service
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${RELAY_PORT:-8080}:8080"
+    command: uvicorn apps.api.main:app --host 0.0.0.0 --port 8080 --no-proxy-headers
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/demo')"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  worker-a: &worker
+    <<: *service
+    hostname: worker-a
+    depends_on:
+      web:
+        condition: service_healthy
+    command: engine worker --queue inspector --slots 1 --lease 8 --heartbeat 2 --reaper 1 --drain 5
+  worker-b:
+    <<: *worker
+    hostname: worker-b
+volumes:
+  data:

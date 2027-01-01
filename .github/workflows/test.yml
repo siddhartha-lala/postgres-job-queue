@@ -20,11 +20,23 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: uv sync --locked
+      - run: uv sync --locked --extra web
       - run: uv run ruff check
-      - run: uv run pytest
+      - run: uv run --extra web pytest
       - run: uv build --wheel
       - run: |
           uv venv .venv-wheel
           uv pip install --python .venv-wheel/bin/python dist/*.whl
           .venv-wheel/bin/python scripts/wheel_smoke.py
+  inspector:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/inspector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm run build

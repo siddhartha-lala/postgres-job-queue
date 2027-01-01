@@ -1,6 +1,6 @@
 # PostgreSQL workflow engine implementation plan
 
-**v0.2 · Phases 1–5 complete · Optional browser release deferred**
+**Phases 1–5 complete · Phase 6 dashboard verified locally**
 
 The [design document](./postgres_workflow_engine_plan.md) explains the reliability guarantees, failure scenarios and benchmark fixtures. This plan defines the build order and acceptance tests. Where the documents differ, use this plan for file locations, release scope and runtime settings. See the [README](README.md) for runnable commands and the [report](docs/report.md) for measured results.
 
@@ -295,18 +295,18 @@ Verify:
 - `docker compose run --rm test python -m bench.run` regenerates the raw data.
 - Tag `v0.2`.
 
-### Phase 6 (optional): browser demo
+### Phase 6: browser demo
 
 Covers: R17
 
-- [ ] `apps/api/`: the routes in design §7. Private routes need a bearer token and are not mounted publicly. Demo routes are scoped to a session, with CSRF protection and quotas
-- [ ] `apps/inspector/`: graph, countdown and timeline, from a snapshot every second
-- [ ] Separate demo database, no production credentials, 24 h retention, read-only fallback
+- [x] `apps/api/` provides the routes in design §7. A separate application handles private bearer-authenticated routes. Demo routes are scoped to a session with CSRF protection and quotas.
+- [x] `apps/inspector/` shows the graph, countdown and timeline from one-second snapshots.
+- [x] Separate demo database, no production credentials, 24 h retention, read-only fallback.
 
 Verify:
 - API tests show two sessions cannot read or act on each other, and quotas and expiry work.
 - Refreshing mid-run restores the timeline.
-- The chosen host keeps workers running for 24 h.
+- Public deployment remains separate. Once a host is chosen, verify 24 hours of worker uptime there. See [local verification](docs/dashboard.md).
 
 ## Test execution
 

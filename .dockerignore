@@ -7,3 +7,6 @@
 !scripts/**
 !bench/**
 **/__pycache__
+**/node_modules
+**/dist
+**/test-results

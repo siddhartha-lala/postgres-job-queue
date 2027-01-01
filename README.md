@@ -2,7 +2,23 @@
 
 A small Python job queue for studying atomic submission and recovery. Python 3.12+, PostgreSQL 16. The Compose demo uses Python 3.14, synthetic data and a private Docker network. Do not expose the demo database.
 
-## Run from PowerShell
+## Open the Relay dashboard
+
+From the project root, start the two demo workers, PostgreSQL and the browser inspector with Docker Compose. On Windows, the launcher automatically uses WSL if Docker is only installed there.
+
+```powershell
+.\scripts\dashboard.ps1 -Build
+```
+
+Open [Relay on localhost](http://127.0.0.1:8080). The first visit starts a synthetic order. While **Render PDF** is running, choose **Simulate fault**, then **Pause worker** and **Apply fault**. Watch the lease count down and the replacement attempt finish. Search the timeline for **Stale write rejected**. Select **Deliver invoice** and **Inspect** to see its receipt.
+
+Use **New run** to try another scenario after the current run finishes. To stop the dashboard, run `.\scripts\dashboard.ps1 -Stop`. On Linux use `docker compose -f compose.dashboard.yaml up --build -d` and `docker compose -f compose.dashboard.yaml down`.
+
+![Relay inspecting a running order with an active PDF lease](docs/inspector.png)
+
+The dashboard uses a dedicated demo database. The CLI below runs separately. See [dashboard setup, limits and tests](docs/dashboard.md) for details.
+
+## Run the CLI from PowerShell
 
 Use Docker Compose with Linux containers. If Docker runs only inside WSL, prefix each docker command with `wsl.exe --`.
 

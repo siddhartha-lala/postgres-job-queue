@@ -12,8 +12,19 @@ dependencies = ["asyncpg>=0.30,<1"]
 [project.scripts]
 engine = "engine.cli:main"
 
+[project.optional-dependencies]
+web = [
+    "fastapi>=0.170.9",
+    "uvicorn>=0.58.0",
+]
+
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.11"]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=8",
+    "pytest-asyncio>=1",
+    "ruff>=0.11",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/engine"]
