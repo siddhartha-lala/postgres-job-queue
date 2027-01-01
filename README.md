@@ -76,3 +76,7 @@ Use `await queue.submit_workflow(conn, nodes=nodes, edges=edges, idempotency_key
 - This is a teaching project. Workers should be supervised. An unhandled database failure can exit a worker, and a spare or restarted worker must be running to recover the lease. Review contention, retention and the external provider's deduplication policy before adopting it.
 
 The terminal also includes three standalone presets. Run `docker compose run --rm -T cli bash scripts/presets.sh duplicate` or replace `duplicate` with `transient` or `permanent`.
+
+### Choosing a benchmark length
+
+For a quick check, use `docker compose run --rm -T test python -m bench.run smoke`. It processes a small fixture and a mixed queue, skipping the 40-minute heartbeat study. For one pass through the ten queue configurations use `docker compose run --rm -T test python -m bench.run queue --repeats 1`. The full run uses three repeats. Use the commands in the [report](docs/report.md) to capture new data. They replace the corresponding local JSONL files. With both measurement scripts running, `python -m bench.progress --watch` updates the report once a minute using PostgreSQL table statistics.

@@ -11,7 +11,7 @@ from .heartbeat import experiment
 from .scaling import run_fixture
 
 
-async def main(mode):
+async def main(mode, repeats=3):
     async with connect("postgres") as conn:
         settings = await conn.fetch("""
             SELECT name,setting,unit FROM pg_settings WHERE name IN
@@ -46,7 +46,7 @@ async def main(mode):
             await run_fixture(1000, 4, True, False, 1, write)
             await run_fixture(10200, 4, False, True, 1, write)
             return
-        for rep in range(1, 4):
+        for rep in range(1, repeats + 1):
             for indexed in (True, False):
                 await run_fixture(20000, 4, indexed, True, rep, write)
             for count in (10000, 100000):
@@ -63,4 +63,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "mode", nargs="?", choices=["all", "queue", "heartbeat", "smoke"], default="all"
     )
-    asyncio.run(main(parser.parse_args().mode))
+    parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=3)
+    args = parser.parse_args()
+    asyncio.run(main(args.mode, args.repeats))
