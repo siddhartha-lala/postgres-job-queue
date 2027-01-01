@@ -1,7 +1,7 @@
 import asyncio
 import os
-from uuid import uuid4
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 import asyncpg
 
