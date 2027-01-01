@@ -108,3 +108,16 @@ async def test_blocked_loop(db, conn):
 async def test_timing(db, conn):
     for i in range(10):
         print("reclaim", i + 1, await recovery(db, conn, demo=True), flush=True)
+
+
+async def test_crash_after_receipt(db, conn):
+    from engine.store.migrate import migrate
+
+    await migrate(conn, package="apps.demo")
+    await queue.enqueue(conn, task="send", payload="delivery:123")
+    async with process(db) as first:
+        assert await asyncio.wait_for(first.wait(), 10) == 23
+    async with process(db):
+        await wait_for(conn, "SELECT status='completed' FROM jobs")
+    assert await conn.fetchval("SELECT count(*) FROM provider_calls") == 2
+    assert await conn.fetchval("SELECT count(*) FROM receipts") == 1

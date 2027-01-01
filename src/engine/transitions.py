@@ -1,6 +1,9 @@
+import asyncio
 import logging
 import random
+from collections.abc import Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 import asyncpg
 
@@ -43,7 +46,12 @@ async def claim(conn, queue, worker_id, lease=30):
     async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
         job = await conn.fetchrow(CLAIM, queue, worker_id, lease)
         if job:
-            await event(conn, job, "claimed")
+            await event(
+                conn,
+                job,
+                "claimed",
+                lease_expires_at=job["lease_expires_at"].isoformat(),
+            )
         return job
 
 
@@ -109,8 +117,19 @@ async def fail(conn, job, error, *, permanent=False, expired=False):
         return True
 
 
+@dataclass(frozen=True)
+class Result:
+    value: object
+    effect: Callable | None = None
+
+
+class EffectFailure(Exception):
+    pass
+
+
 async def finish(conn, job, result=None, *, before_commit=None):
-    body = encode(result)
+    outcome = result if isinstance(result, Result) else Result(result)
+    body = encode(outcome.value)
     async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
         if not await guarded(
             conn,
@@ -124,6 +143,15 @@ async def finish(conn, job, result=None, *, before_commit=None):
             body,
         ):
             return False
+        if outcome.effect:
+            await conn.execute(
+                "SET LOCAL statement_timeout='2s'; SET LOCAL lock_timeout='2s'"
+            )
+            try:
+                async with asyncio.timeout(2):
+                    await outcome.effect(conn)
+            except Exception as exc:
+                raise EffectFailure(type(exc).__name__) from exc
         await event(conn, job, "completed")
         if before_commit:
             await before_commit(job)

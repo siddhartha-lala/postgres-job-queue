@@ -14,3 +14,15 @@ async def slow(ctx, payload):
         else:
             await asyncio.sleep(payload)
     return ctx.attempt
+
+
+@registry.task("send", max_attempts=2, replay_safe=True)
+async def send(ctx, operation):
+    import os
+
+    from apps.demo.provider import deliver
+
+    receipt = await deliver(os.environ["ENGINE_DATABASE_URL"], operation)
+    if ctx.attempt == 1:
+        os._exit(23)
+    return receipt

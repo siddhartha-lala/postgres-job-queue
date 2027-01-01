@@ -1,4 +1,5 @@
 from .registry import PermanentError, Registry
 from .sdk import Conflict, Queue, TooLarge
+from .transitions import Result
 
-__all__ = ["Conflict", "PermanentError", "Queue", "Registry", "TooLarge"]
+__all__ = ["Result", "Conflict", "PermanentError", "Queue", "Registry", "TooLarge"]

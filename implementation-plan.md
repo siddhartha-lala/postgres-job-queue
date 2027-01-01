@@ -1,6 +1,6 @@
 # PostgreSQL workflow engine implementation plan
 
-**Final plan · Phase 1 verified on Windows and in Compose**
+**Final plan · Core CLI verified on Windows and in Compose**
 
 The [design document](./postgres_workflow_engine_plan.md) explains the reliability guarantees, failure scenarios and benchmark fixtures. This plan defines the build order and acceptance tests. Where the documents differ, use this plan for file locations, release scope and runtime settings. The SQL and commands below are proposed specifications. No implementation or test results are implied.
 
@@ -237,10 +237,10 @@ Verify:
 
 Covers: R4, R5, R6, R7, R11
 
-- [ ] `leases.py`: heartbeat on the reserved connection, reaper, SIGTERM drain
-- [ ] `transitions.py`: failure, backoff (injectable random source), dead, `rejected` events, `before_completion`, `before_commit` and `before_heartbeat` hooks for tests and the demo
-- [ ] Deadlines and `PermanentError`. Events and `last_error` store the exception class only, since messages can carry payload data; tracebacks go to worker logs
-- [ ] `tests/chaos/`: workers as subprocesses, hit with SIGKILL and SIGSTOP/SIGCONT
+- [x] `leases.py`: heartbeat on the reserved connection, reaper, SIGTERM drain
+- [x] `transitions.py`: failure, backoff (injectable random source), dead, `rejected` events, `before_completion`, `before_commit` and `before_heartbeat` hooks for tests and the demo
+- [x] Deadlines and `PermanentError`. Events and `last_error` store the exception class only, since messages can carry payload data; tracebacks go to worker logs
+- [x] `tests/chaos/`: workers as subprocesses, hit with SIGKILL and SIGSTOP/SIGCONT
 
 Verify with `docker compose run --rm test`
 - Kill a worker immediately after claim. Require eventual recovery and one accepted completion. Record kill-to-reclaim for ten runs with an idle replacement. Report the median, maximum and misses against the 12 s target.
@@ -255,12 +255,12 @@ Verify with `docker compose run --rm test`
 
 Covers: R8, R9, R10, R12
 
-- [ ] `follow`, `replay`, `cleanup` commands
-- [ ] `transitions.py` local effects, callback deadline and rollback handling. For replay, lock the family root, then the source; verify a replay-safe dead standalone job, then return an existing successor or insert one and its event
-- [ ] `retention.py`: lock the family root, re-read the family in a new statement, delete leaves first. Runs hourly, one worker at a time through an advisory lock
-- [ ] `apps/demo/`: demo migrations (orders, receipts, provider calls, faults), a slow PDF stub, the fake provider, a crash-after-receipt fault
-- [ ] Two workers in Compose (`worker-a`, `worker-b`); `scripts/recovery.ps1` submits a job, waits for its claim, maps the recorded worker name to the Compose service, kills that service with `docker compose kill` and follows the job. Keep Docker control on the host
-- [ ] README: guarantees, limits, walkthrough
+- [x] `follow`, `replay`, `cleanup` commands
+- [x] `transitions.py` local effects, callback deadline and rollback handling. For replay, lock the family root, then the source; verify a replay-safe dead standalone job, then return an existing successor or insert one and its event
+- [x] `retention.py`: lock the family root, re-read the family in a new statement, delete leaves first. Runs hourly, one worker at a time through an advisory lock
+- [x] `apps/demo/`: demo migrations (orders, receipts, provider calls, faults), a slow PDF stub, the fake provider, a crash-after-receipt fault
+- [x] Two workers in Compose (`worker-a`, `worker-b`); `scripts/recovery.ps1` submits a job, waits for its claim, maps the recorded worker name to the Compose service, kills that service with `docker compose kill` and follows the job. Keep Docker control on the host
+- [x] README: guarantees, limits, walkthrough
 
 Verify:
 - On a fresh clone, run `docker compose up --build -d` and then `./scripts/recovery.ps1`. The job ends `completed` on attempt 2. Verify the first worker stayed down through recovery.

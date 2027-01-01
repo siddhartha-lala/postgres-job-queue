@@ -7,14 +7,33 @@ from uuid import UUID
 
 import asyncpg
 
+from .retention import cleanup, replay
 from .sdk import Queue
 from .store.migrate import migrate
 from .worker import Worker
 
 
+async def follow(conn, job_id):
+    seen = set()
+    while True:
+        status = await conn.fetchval("SELECT status FROM jobs WHERE id=$1", job_id)
+        if not status:
+            raise SystemExit("Job not found")
+        for row in await conn.fetch(
+            "SELECT * FROM job_events WHERE job_id=$1 ORDER BY id", job_id
+        ):
+            if row["id"] not in seen:
+                print(json.dumps(dict(row), default=str), flush=True)
+                seen.add(row["id"])
+        if status in {"completed", "dead", "cancelled"}:
+            return
+        await asyncio.sleep(1)
+
+
 async def show(conn, job_id):
     row = await conn.fetchval(
-        "SELECT row_to_json(j)::text FROM jobs j WHERE id=$1", job_id
+        "SELECT row_to_json(j)::text FROM (SELECT jobs.*,workers.name AS worker_name FROM jobs LEFT JOIN workers ON workers.id=jobs.locked_by WHERE jobs.id=$1) j",
+        job_id,
     )
     if not row:
         raise SystemExit("Job not found")
@@ -44,10 +63,19 @@ async def execute(args):
     conn = await asyncpg.connect(os.environ["ENGINE_DATABASE_URL"])
     try:
         if args.command == "migrate":
-            return await migrate(conn)
+            await migrate(conn)
+            if args.demo:
+                await migrate(conn, package="apps.demo")
+            return
+        if args.command == "cleanup":
+            return print(await cleanup(conn))
+        if args.command == "follow":
+            return await follow(conn, args.id)
         if args.command == "show":
             return await show(conn, args.id)
         registry = import_module(os.environ["ENGINE_APP"]).registry
+        if args.command == "replay":
+            return print(await replay(conn, args.id, registry))
         queue = Queue(registry, args.queue)
 
         print(
@@ -62,7 +90,10 @@ async def execute(args):
 def main():
     parser = argparse.ArgumentParser(prog="engine")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("migrate")
+    sub.add_parser("migrate").add_argument("--demo", action="store_true")
+    sub.add_parser("cleanup")
+    for command in ("follow", "replay"):
+        sub.add_parser(command).add_argument("id", type=UUID)
     sub.add_parser("show").add_argument("id", type=UUID)
     worker = sub.add_parser("worker")
     worker.add_argument("--lease", type=float, default=30)

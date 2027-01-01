@@ -13,8 +13,9 @@ import asyncpg
 
 from .leases import heartbeat, reap
 from .registry import PermanentError
+from .retention import cleanup
 from .sdk import TooLarge, encode
-from .transitions import claim, fail, finish
+from .transitions import EffectFailure, Result, claim, fail, finish
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class Worker:
             task = self.queue.registry.tasks[job["task"]]
             async with asyncio.timeout(task.timeout):
                 result = await task.handler(ctx, json.loads(job["payload"]))
-            encode(result)
+            encode(result.value if isinstance(result, Result) else result)
         except Exception as exc:
             log.exception("Job %s failed", ctx.job_id)
             return await fail(
@@ -69,7 +70,11 @@ class Worker:
                 permanent=isinstance(exc, (PermanentError, TooLarge)),
             )
         await self.before_completion(job)
-        return await finish(store, job, result, before_commit=self.before_commit)
+        try:
+            return await finish(store, job, result, before_commit=self.before_commit)
+        except EffectFailure as exc:
+            log.exception("Local effect rolled back for %s", ctx.job_id)
+            return await fail(store, job, exc.args[0])
 
     async def renew(self, conn, job, started):
         deadline = started + self.lease
@@ -116,6 +121,7 @@ class Worker:
                     task.cancel()
 
     async def maintenance(self, pool):
+        next_cleanup = time.monotonic() + 3600
         while not self.stop.is_set():
             async with pool.acquire() as conn:
                 await conn.execute(
@@ -123,6 +129,9 @@ class Worker:
                     self.id,
                 )
                 await reap(conn, self.queue.name)
+                if time.monotonic() >= next_cleanup:
+                    await cleanup(conn)
+                    next_cleanup = time.monotonic() + 3600
             await asyncio.sleep(self.reaper)
 
     async def run(self, url):

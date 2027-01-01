@@ -25,13 +25,18 @@ services:
   migrate:
     build: .
     <<: *engine
-    command: engine migrate
-  worker:
+    command: engine migrate --demo
+  worker-a: &worker
     <<: *engine
+    hostname: worker-a
+    command: engine worker --slots 1 --lease 8 --heartbeat 2 --reaper 1 --drain 5
     depends_on:
       migrate:
         condition: service_completed_successfully
     stop_grace_period: 35s
+  worker-b:
+    <<: *worker
+    hostname: worker-b
   cli:
     <<: *engine
     profiles: [tools]
