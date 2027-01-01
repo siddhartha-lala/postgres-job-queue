@@ -77,10 +77,17 @@ def table(queue, heartbeat):
         yield ""
 
 
-def main():
+def main(progress=""):
     path = DOCS / "report.md"
     intro = path.read_text(encoding="utf8").split(MARK)[0].rstrip()
     output = "\n".join(table(load("queue"), load("heartbeat")))
+    if progress:
+        from datetime import datetime
+
+        stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+        output = output.replace(
+            MARK, MARK + f"\n\n**Live progress** · {stamp}  \n{progress}"
+        )
     path.write_text(intro + "\n\n" + output.rstrip() + "\n", encoding="utf8")
 
 
