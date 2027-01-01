@@ -286,7 +286,7 @@ Verify with `docker compose run --rm test uv run pytest tests/integration/test_w
 Covers: R16
 
 - [x] `apps/demo/faults.py`, `scripts/order_demo.sh`: the five steps in design §1. Use the `before_completion` hook to pause the handler before opening its completion transaction and suspend renewals for that attempt without retaining any locks. After the replacement commits, release the handler first so its stale completion is rejected. Record a `simulated_fault` event
-- [ ] Presets: transient failure, permanent failure, duplicate submission
+- [x] Presets: transient failure, permanent failure, duplicate submission
 - [ ] `bench/`: the 30 queue runs and the heartbeat experiment from design §8. The experiment takes about 40 minutes, and its task needs a deadline over 10 minutes
 - [ ] `docs/report.md`: results, query plans, the simultaneous-parent note
 

@@ -1,0 +1,11 @@
+Windows, Python 3.12 and PostgreSQL 16.16
+uv run pytest -q
+ssssss.............................                                      [100%]
+29 passed, 6 skipped in 76.41s (0:01:16)
+
+WSL Linux containers, Python 3.14 and PostgreSQL 16.16
+docker compose run --rm -T test pytest -q
+....s..............................                                      [100%]
+34 passed, 1 skipped in 34.40s
+
+The timing experiment runs separately. See reclaim.csv for all ten trials.
