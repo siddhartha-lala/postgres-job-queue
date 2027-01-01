@@ -1,4 +1,8 @@
 import logging
+import random
+from contextlib import asynccontextmanager
+
+import asyncpg
 
 from .sdk import encode
 
@@ -36,7 +40,7 @@ async def event(conn, job, kind, **detail):
 
 
 async def claim(conn, queue, worker_id, lease=30):
-    async with conn.transaction(isolation="read_committed"):
+    async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
         job = await conn.fetchrow(CLAIM, queue, worker_id, lease)
         if job:
             await event(conn, job, "claimed")
@@ -60,23 +64,67 @@ async def guarded(conn, job, operation, sql, *args):
     return False
 
 
-async def finish(conn, job, result=None, error=None):
+def backoff(attempt, uniform=random.uniform):
+    return uniform(0, min(300, 2 ** min(9, attempt - 1)))
+
+
+@asynccontextmanager
+async def connection(store):
+    if isinstance(store, asyncpg.Pool):
+        async with store.acquire() as conn:
+            yield conn
+    else:
+        yield store
+
+
+async def fail(conn, job, error, *, permanent=False, expired=False):
+    async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
+        dead = permanent or job["attempts"] >= job["max_attempts"]
+        delay = 0 if dead else backoff(job["attempts"])
+        sql = """
+            UPDATE jobs SET status=$4,last_error=$5,locked_by=NULL,lease_expires_at=NULL,
+                finished_at=CASE WHEN $4='dead' THEN clock_timestamp() END,
+                run_at=clock_timestamp()+make_interval(secs=>$6), updated_at=clock_timestamp()
+        """
+        args = ("dead" if dead else "queued", error, delay)
+        if expired:
+            if not await conn.fetchval(
+                sql
+                + """
+                WHERE id=$1 AND locked_by=$2 AND attempts=$3 AND status='running'
+                AND lease_expires_at<=clock_timestamp() RETURNING id
+            """,
+                job["id"],
+                job["locked_by"],
+                job["attempts"],
+                *args,
+            ):
+                return False
+        elif not await guarded(conn, job, "fail", sql, *args):
+            return False
+        await event(
+            conn, job, "lease_expired" if expired else "attempt_failed", error=error
+        )
+        await event(conn, job, "dead" if dead else "retry_scheduled", delay=delay)
+        return True
+
+
+async def finish(conn, job, result=None, *, before_commit=None):
     body = encode(result)
-    async with conn.transaction(isolation="read_committed"):
-        state = "dead" if error else "completed"
+    async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
         if not await guarded(
             conn,
             job,
-            state,
+            "complete",
             """
-            UPDATE jobs SET status=$4, result=$5::text::jsonb,last_error=$6,
+            UPDATE jobs SET status='completed', result=$4::text::jsonb,last_error=NULL,
                 locked_by=NULL,lease_expires_at=NULL,finished_at=clock_timestamp(),
                 updated_at=clock_timestamp()
         """,
-            state,
             body,
-            error,
         ):
             return False
-        await event(conn, job, state)
+        await event(conn, job, "completed")
+        if before_commit:
+            await before_commit(job)
         return True
