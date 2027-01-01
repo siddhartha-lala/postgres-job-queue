@@ -16,6 +16,7 @@ from .registry import PermanentError
 from .retention import cleanup
 from .sdk import TooLarge, encode
 from .transitions import EffectFailure, Result, claim, fail, finish
+from .workflows import parent_results
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class Worker:
     async def execute(self, store, job):
         ctx = Context(job["id"], job["attempts"], self.id)
         try:
+            ctx.parent_results = await parent_results(store, job)
             task = self.queue.registry.tasks[job["task"]]
             async with asyncio.timeout(task.timeout):
                 result = await task.handler(ctx, json.loads(job["payload"]))

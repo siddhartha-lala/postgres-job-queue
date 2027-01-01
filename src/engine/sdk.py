@@ -105,3 +105,10 @@ class Queue:
                     raise Conflict("Submission key already used")
                 return row["id"]
         raise RuntimeError("Submission repeatedly removed during lookup")
+
+    async def submit_workflow(
+        self, conn, *, nodes=None, edges=None, idempotency_key, replay_of=None
+    ):
+        from .workflows import submit
+
+        return await submit(self, conn, nodes, edges, idempotency_key, replay_of)

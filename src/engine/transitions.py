@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import asyncpg
 
 from .sdk import encode
+from .workflows import advance, lock_workflow
 
 CLAIM = """
 WITH candidate AS MATERIALIZED (
@@ -87,6 +88,7 @@ async def connection(store):
 
 async def fail(conn, job, error, *, permanent=False, expired=False):
     async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
+        await lock_workflow(conn, job)
         dead = permanent or job["attempts"] >= job["max_attempts"]
         delay = 0 if dead else backoff(job["attempts"])
         sql = """
@@ -113,6 +115,8 @@ async def fail(conn, job, error, *, permanent=False, expired=False):
         await event(
             conn, job, "lease_expired" if expired else "attempt_failed", error=error
         )
+        if dead:
+            await advance(conn, job, failed=True)
         await event(conn, job, "dead" if dead else "retry_scheduled", delay=delay)
         return True
 
@@ -131,6 +135,7 @@ async def finish(conn, job, result=None, *, before_commit=None):
     outcome = result if isinstance(result, Result) else Result(result)
     body = encode(outcome.value)
     async with connection(conn) as conn, conn.transaction(isolation="read_committed"):
+        await lock_workflow(conn, job)
         if not await guarded(
             conn,
             job,
@@ -153,6 +158,7 @@ async def finish(conn, job, result=None, *, before_commit=None):
             except Exception as exc:
                 raise EffectFailure(type(exc).__name__) from exc
         await event(conn, job, "completed")
+        await advance(conn, job)
         if before_commit:
             await before_commit(job)
         return True

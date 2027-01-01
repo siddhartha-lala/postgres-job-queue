@@ -74,11 +74,44 @@ async def cleanup(conn):
         if not await conn.fetchval("SELECT pg_try_advisory_xact_lock(71426313)"):
             return 0
         roots = await conn.fetch("""
-            SELECT id FROM jobs WHERE replay_of_job_id IS NULL AND
+            SELECT id FROM jobs WHERE workflow_id IS NULL AND replay_of_job_id IS NULL AND
             finished_at <= statement_timestamp()-interval '30 days'
             ORDER BY random() LIMIT 100
         """)
         deleted = 0
         for row in roots:
             deleted += await prune(conn, row["id"])
+        roots = await conn.fetch(
+            "SELECT id FROM workflows WHERE replay_of_workflow_id IS NULL AND created_at<=now()-interval '30 days' ORDER BY random() LIMIT 50"
+        )
+        for root in roots:
+            deleted += await prune_workflows(conn, root["id"])
         return deleted
+
+
+async def prune_workflows(conn, root):
+    if not await conn.fetchval("SELECT id FROM workflows WHERE id=$1 FOR UPDATE", root):
+        return 0
+    family = await conn.fetch(
+        """
+        WITH RECURSIVE family AS (
+            SELECT id,0 AS depth FROM workflows WHERE id=$1
+            UNION ALL
+            SELECT w.id,f.depth+1 FROM workflows w JOIN family f ON f.id=w.replay_of_workflow_id
+        )
+        SELECT f.id, count(*) AS n, bool_and(coalesce(j.finished_at<=now()-interval '30 days',false)) AS old
+        FROM family f JOIN jobs j ON j.workflow_id=f.id GROUP BY f.id,f.depth ORDER BY f.depth DESC
+    """,
+        root,
+    )
+    if not all(r["old"] for r in family):
+        return 0
+    for r in family:
+        await conn.execute(
+            "DELETE FROM job_events WHERE job_id IN (SELECT id FROM jobs WHERE workflow_id=$1)",
+            r["id"],
+        )
+        await conn.execute("DELETE FROM job_dependencies WHERE workflow_id=$1", r["id"])
+        await conn.execute("DELETE FROM jobs WHERE workflow_id=$1", r["id"])
+        await conn.execute("DELETE FROM workflows WHERE id=$1", r["id"])
+    return sum(r["n"] for r in family)

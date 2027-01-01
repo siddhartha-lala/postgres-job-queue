@@ -15,13 +15,20 @@ REQUEST = dict(task="echo", payload={"a": 1, "b": 2}, idempotency_key="request")
 
 async def test_clean_install(conn):
     await migrate(conn)
-    assert await conn.fetchval("SELECT count(*) FROM engine_migrations") == 2
+    assert await conn.fetchval("SELECT count(*) FROM engine_migrations") == 3
     assert {
         r[0]
         for r in await conn.fetch(
             "SELECT tablename FROM pg_tables WHERE schemaname='public'"
         )
-    } == {"engine_migrations", "jobs", "job_events", "workers"}
+    } == {
+        "engine_migrations",
+        "jobs",
+        "job_events",
+        "workers",
+        "workflows",
+        "job_dependencies",
+    }
 
 
 @pytest.mark.parametrize("level", LEVELS)

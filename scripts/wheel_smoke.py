@@ -19,7 +19,7 @@ async def check():
         try:
             await migrate(conn)
             await migrate(conn)
-            assert await conn.fetchval("SELECT count(*) FROM engine_migrations") == 2
+            assert await conn.fetchval("SELECT count(*) FROM engine_migrations") == 3
             assert not await conn.fetchval("SELECT to_regclass('public.receipts')")
         finally:
             await conn.close()
