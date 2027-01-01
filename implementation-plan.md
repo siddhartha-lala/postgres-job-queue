@@ -1,6 +1,6 @@
 # PostgreSQL workflow engine implementation plan
 
-**Final plan · Core CLI and workflows verified · measurements in progress**
+**v0.2 · Phases 1–5 complete · Optional browser release deferred**
 
 The [design document](./postgres_workflow_engine_plan.md) explains the reliability guarantees, failure scenarios and benchmark fixtures. This plan defines the build order and acceptance tests. Where the documents differ, use this plan for file locations, release scope and runtime settings. See the [README](README.md) for runnable commands and the [report](docs/report.md) for measured results.
 
@@ -287,8 +287,8 @@ Covers: R16
 
 - [x] `apps/demo/faults.py`, `scripts/order_demo.sh`: the five steps in design §1. Use the `before_completion` hook to pause the handler before opening its completion transaction and suspend renewals for that attempt without retaining any locks. After the replacement commits, release the handler first so its stale completion is rejected. Record a `simulated_fault` event
 - [x] Presets: transient failure, permanent failure, duplicate submission
-- [ ] `bench/`: the 30 queue runs and the heartbeat experiment from design §8. The experiment takes about 40 minutes, and its task needs a deadline over 10 minutes
-- [ ] `docs/report.md`: results, query plans, the simultaneous-parent note
+- [x] `bench/` covers all 30 queue runs and both heartbeat experiments from design §8. The synthetic lease harness has no handler deadline.
+- [x] `docs/report.md` includes results, query plans and the simultaneous-parent note.
 
 Verify:
 - `docker compose run --rm cli bash scripts/order_demo.sh` shows two PDF claims, one accepted completion, one receipt and the rejection reason.
