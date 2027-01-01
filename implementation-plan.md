@@ -1,6 +1,6 @@
 # PostgreSQL workflow engine implementation plan
 
-**Final plan · Awaiting approval to begin Phase 1**
+**Final plan · Phase 1 verified on Windows and in Compose**
 
 The [design document](./postgres_workflow_engine_plan.md) explains the reliability guarantees, failure scenarios and benchmark fixtures. This plan defines the build order and acceptance tests. Where the documents differ, use this plan for file locations, release scope and runtime settings. The SQL and commands below are proposed specifications. No implementation or test results are implied.
 
@@ -219,13 +219,13 @@ Covers: R1, R2, R3, R11, R18 (clean install). Keep this phase in four reviewable
 3. Claim, event and guarded completion with concurrency and fault-injection tests.
 4. CLI sample, packaged-wheel smoke test and documented Windows commands.
 
-- [ ] `pyproject.toml`, `Dockerfile`, `compose.yaml` (db, migrate, worker, cli, test)
-- [ ] `store/migrate.py` (ledger table, one transaction per file, advisory lock), `001_jobs.sql`, `002_observability.sql`
-- [ ] `registry.py`, `sdk.py`: enqueue, fingerprint, size limit, conflict error
-- [ ] `worker.py`, `transitions.py`: claim and fully guarded completion. Until phase 2, a failed handler makes the job dead
-- [ ] `cli.py`: `migrate`, `worker`, `submit`, `show`; one sample task
-- [ ] `tests/support.py`: a fresh database per test, cloned from a migrated template; `wait_until_blocked()` using `pg_stat_activity` and `pg_blocking_pids()`
-- [ ] CI on Python 3.12 and 3.14 with a PostgreSQL service
+- [x] `pyproject.toml`, `Dockerfile`, `compose.yaml` (db, migrate, worker, cli, test)
+- [x] `store/migrate.py` (ledger table, one transaction per file, advisory lock), `001_jobs.sql`, `002_observability.sql`
+- [x] `registry.py`, `sdk.py`: enqueue, fingerprint, size limit, conflict error
+- [x] `worker.py`, `transitions.py`: claim and fully guarded completion. Until phase 2, a failed handler makes the job dead
+- [x] `cli.py`: `migrate`, `worker`, `submit`, `show`; one sample task
+- [x] `tests/support.py`: a fresh database per test, cloned from a migrated template; `wait_until_blocked()` using `pg_stat_activity` and `pg_blocking_pids()`
+- [x] CI on Python 3.12 and 3.14 with a PostgreSQL service
 
 Verify:
 - `docker compose up --build -d`, submit the sample task, and `show` reports `completed`.
@@ -335,5 +335,3 @@ Use a Compose test service with a dedicated disposable PostgreSQL database, a re
 - **v0.1** requires Phases 1–3. A clean Windows checkout can run the CLI recovery walkthrough. Save the real test output and timing data. Document the limits of provider deduplication.
 - **v0.2** requires Phases 4–5. Publish a reproducible terminal walkthrough and the report in the repository. Include the 24 scaling runs, six index comparisons and both heartbeat fixtures with idle baselines. Distinguish measured results from targets.
 - **Optional web release** requires Phase 6 isolation and quota tests. Use only synthetic data and a text stub for the PDF. Decide on public hosting separately.
-
-**Next action after approval** — begin Phase 1, commit-sized step 1. The current deliverable is the plan only.

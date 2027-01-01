@@ -1,5 +1,5 @@
 x-engine: &engine
-  build: .
+  pull_policy: never
   image: p1new-engine:local
   environment:
     ENGINE_DATABASE_URL: postgresql://postgres:local@db/engine
@@ -23,6 +23,7 @@ services:
       timeout: 3s
       retries: 30
   migrate:
+    build: .
     <<: *engine
     command: engine migrate
   worker:
