@@ -1,0 +1,43 @@
+x-engine: &engine
+  build: .
+  image: p1new-engine:local
+  environment:
+    ENGINE_DATABASE_URL: postgresql://postgres:local@db/engine
+    ENGINE_TEST_URL: postgresql://postgres:local@db/postgres
+    ENGINE_APP: apps.demo.tasks
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: engine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "engine", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *engine
+    command: engine migrate
+  worker:
+    <<: *engine
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 35s
+  cli:
+    <<: *engine
+    profiles: [tools]
+    command: engine --help
+  test:
+    <<: *engine
+    profiles: [tools]
+    command: uv run --locked pytest
+volumes:
+  pgdata:

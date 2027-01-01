@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "postgres-workflow-engine"
+version = "0.1.0.dev1"
+description = "Durable jobs with transaction-local enqueue and fenced completion"
+requires-python = ">=3.12"
+dependencies = ["asyncpg>=0.30,<1"]
+
+[project.scripts]
+engine = "engine.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.11"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/engine"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

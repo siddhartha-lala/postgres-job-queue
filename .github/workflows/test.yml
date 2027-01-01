@@ -1,0 +1,25 @@
+name: test
+on: [push, pull_request]
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.14"]
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local
+        ports: ["5432:5432"]
+        options: --health-cmd="pg_isready -U postgres" --health-interval=2s --health-timeout=3s --health-retries=30
+    env:
+      ENGINE_TEST_URL: postgresql://postgres:local@localhost/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run pytest
